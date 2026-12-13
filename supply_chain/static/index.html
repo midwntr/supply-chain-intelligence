@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Supply Chain Intelligence</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.45; }
+    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+    .note { color: #777; font-size: 0.85rem; margin-bottom: 1.2rem; }
+    .filters { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
+    label { font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.2rem; }
+    input, select { padding: 0.3rem 0.4rem; font: inherit; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.82rem; margin-bottom: 2rem; }
+    th, td { border-bottom: 1px solid #8884; padding: 0.35rem 0.5rem; text-align: left; white-space: nowrap; }
+    th { cursor: default; }
+    tr:hover td { background: #8881; }
+    .risk-high { color: #c0392b; font-weight: 600; }
+    .risk-mid { color: #d68910; }
+    .risk-low { color: #1e8449; }
+    section { margin-bottom: 2rem; }
+    h2 { font-size: 1.05rem; }
+  </style>
+</head>
+<body>
+  <h1>Supply Chain Intelligence</h1>
+  <div class="note">Synthetic retail data. Every number is produced by a simulated dataset, not real operations.</div>
+
+  <section>
+    <h2>Inventory and stockout risk</h2>
+    <div class="filters">
+      <label>SKU
+        <input id="f-sku" placeholder="SKU-0001 or name" />
+      </label>
+      <label>Warehouse
+        <input id="f-warehouse" placeholder="WH-EAST" />
+      </label>
+      <label>Category
+        <select id="f-category">
+          <option value="">All</option>
+          <option>Electronics</option>
+          <option>Apparel</option>
+          <option>Home</option>
+          <option>Grocery</option>
+        </select>
+      </label>
+      <label>Min stockout risk
+        <input id="f-risk" type="number" min="0" max="1" step="0.05" value="0" />
+      </label>
+    </div>
+    <table id="inventory-table">
+      <thead>
+        <tr>
+          <th>SKU</th><th>Warehouse</th><th>Category</th><th>Supplier</th>
+          <th>On hand</th><th>Lead time</th><th>Reorder point</th>
+          <th>Stockout risk</th><th>Recommended qty</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Supplier comparison</h2>
+    <table id="supplier-table">
+      <thead>
+        <tr>
+          <th>Supplier</th><th>Country</th><th>Reliability</th><th>Expected lead time</th>
+          <th>Actual lead time</th><th>Avg delay</th><th>On-time rate</th><th>Orders</th><th>SKUs</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <script>
+    const riskClass = (value) => value >= 0.5 ? "risk-high" : value >= 0.2 ? "risk-mid" : "risk-low";
+
+    async function loadInventory() {
+      const sku = document.getElementById("f-sku").value.trim();
+      const warehouse = document.getElementById("f-warehouse").value.trim();
+      const category = document.getElementById("f-category").value;
+      const minRisk = document.getElementById("f-risk").value || "0";
+      const params = new URLSearchParams({ min_risk: minRisk });
+      if (sku) params.set("sku", sku);
+      if (warehouse) params.set("warehouse", warehouse);
+      if (category) params.set("category", category);
+      const rows = await (await fetch("/inventory?" + params.toString())).json();
+      const body = document.querySelector("#inventory-table tbody");
+      body.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${row.sku_id}<br><small>${row.sku_name}</small></td>
+          <td>${row.warehouse_id}</td>
+          <td>${row.category}</td>
+          <td>${row.supplier_name}</td>
+          <td>${row.stock_on_hand}</td>
+          <td>${row.lead_time_days}d</td>
+          <td>${row.reorder_point}</td>
+          <td class="${riskClass(row.stockout_probability)}">${(row.stockout_probability * 100).toFixed(1)}%</td>
+          <td>${row.recommended_qty}</td>
+        </tr>`).join("");
+    }
+
+    async function loadSuppliers() {
+      const rows = await (await fetch("/suppliers")).json();
+      const body = document.querySelector("#supplier-table tbody");
+      body.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${row.supplier_name}</td>
+          <td>${row.country}</td>
+          <td>${row.reliability}</td>
+          <td>${row.expected_lead_time_days}d</td>
+          <td>${row.avg_actual_lead_time_days}d</td>
+          <td>${row.avg_delay_days}d</td>
+          <td>${(row.on_time_rate * 100).toFixed(1)}%</td>
+          <td>${row.orders}</td>
+          <td>${row.sku_count}</td>
+        </tr>`).join("");
+    }
+
+    for (const id of ["f-sku", "f-warehouse", "f-category", "f-risk"]) {
+      document.getElementById(id).addEventListener("input", loadInventory);
+    }
+    loadInventory();
+    loadSuppliers();
+  </script>
+</body>
+</html>
